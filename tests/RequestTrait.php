@@ -29,6 +29,15 @@ trait RequestTrait
         $stream->method('rewind')->willReturnCallback(static function () use (&$position): void {
             $position = 0;
         });
+        $stream->method('eof')->willReturnCallback(static function () use (&$position, $body): bool {
+            return $position >= strlen($body);
+        });
+        $stream->method('read')->willReturnCallback(static function (int $length) use (&$position, $body): string {
+            $content = substr($body, $position, $length);
+            $position += strlen($content);
+
+            return $content;
+        });
         $stream->method('getContents')->willReturnCallback(static function () use (&$position, $body): string {
             $content = substr($body, $position);
             $position = strlen($body);
@@ -37,7 +46,6 @@ trait RequestTrait
         });
 
         $headers = array_change_key_case($headers, CASE_LOWER);
-
         $request = $this->createStub(ServerRequestInterface::class);
         $request->method('getMethod')->willReturn($method);
         $request->method('getParsedBody')->willReturn($parsedBody);
