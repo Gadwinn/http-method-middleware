@@ -114,4 +114,59 @@ final class BodyParserMiddlewareTest extends TestCase
 
         $this->assertSame(['a' => 1], $this->handledRequest(new BodyParserMiddleware(), $request)->getParsedBody());
     }
+
+    public function testBodyLargerThanTheLimitIsNotParsed(): void
+    {
+        $body = '{"a":"' . str_repeat('x', 100) . '"}';
+        $request = $this->request('PUT', ['Content-Type' => 'application/json'], body: $body);
+
+        $this->assertNull($this->handledRequest(new BodyParserMiddleware(50), $request)->getParsedBody());
+        $this->assertNotNull(
+            $this->handledRequest(new BodyParserMiddleware(strlen($body)), $request)->getParsedBody()
+        );
+    }
+
+    public function testDefaultLimitIsOneMebibyte(): void
+    {
+        $middleware = new BodyParserMiddleware();
+        $body = 'a=' . str_repeat('x', 1_048_574);
+        $largest = $this->request('PUT', ['Content-Type' => self::FORM], body: $body);
+        $tooLarge = $this->request('PUT', ['Content-Type' => self::FORM], body: $body . 'x');
+
+        $this->assertNotNull($this->handledRequest($middleware, $largest)->getParsedBody());
+        $this->assertNull($this->handledRequest($middleware, $tooLarge)->getParsedBody());
+    }
+
+    public function testFormWithMoreFieldsThanMaxInputVarsIsNotTruncated(): void
+    {
+        $limit = (int) ini_get('max_input_vars');
+        $body = static fn (int $fields): string => implode('&', array_map(
+            static fn (int $i): string => "f$i=1",
+            range(1, $fields)
+        ));
+
+        $accepted = $this->request('PUT', ['Content-Type' => self::FORM], body: $body($limit));
+        $refused = $this->request('PUT', ['Content-Type' => self::FORM], body: $body($limit + 1));
+        $middleware = new BodyParserMiddleware();
+
+        $this->assertCount($limit, (array) $this->handledRequest($middleware, $accepted)->getParsedBody());
+        $this->assertNull($this->handledRequest($middleware, $refused)->getParsedBody());
+    }
+
+    public function testLimitMustBePositive(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new BodyParserMiddleware(0);
+    }
+
+    public function testFormWithARawNulByteIsLeftUnparsed(): void
+    {
+        $raw = $this->request('PUT', ['Content-Type' => self::FORM], body: "a=1\0&b=2");
+        $encoded = $this->request('PUT', ['Content-Type' => self::FORM], body: 'a=1%00');
+        $middleware = new BodyParserMiddleware();
+
+        $this->assertNull($this->handledRequest($middleware, $raw)->getParsedBody());
+        $this->assertSame(['a' => "1\0"], $this->handledRequest($middleware, $encoded)->getParsedBody());
+    }
 }

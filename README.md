@@ -49,14 +49,13 @@ new MethodOverrideMiddleware(
 );
 ```
 
-Place it **before** the router, and before a CSRF middleware that only checks some methods.
-
+Place it **before** the router, and before a CSRF middleware that only checks some methods. CSRF protection is mandatory with this middleware: a plain form on another site can then send a `DELETE`.
 ## BodyParserMiddleware
 
 ```php
 use G\HttpMethodMiddleware\BodyParserMiddleware;
 
-$pipeline->pipe(new BodyParserMiddleware());
+$pipeline->pipe(new BodyParserMiddleware()); // bodies up to 1 MiB, or new BodyParserMiddleware(maxBytes: ...)
 
 // In a handler:
 $data = $request->getParsedBody(); // ['title' => 'Hello']
@@ -69,7 +68,7 @@ PHP only fills `$_POST` for `POST` requests sent as a form. This middleware pars
 | `application/x-www-form-urlencoded` | any (in practice `PUT`, `PATCH`, `DELETE`) | same array as `$_POST` would give |
 | `application/json`, `application/*+json` | any | decoded array (objects become associative arrays) |
 
-The request is passed on unchanged when it already has a non-empty parsed body, or when its body is empty, of another content type, or not valid (malformed JSON, JSON scalar): check `getParsedBody()` in your handler and answer `400` if the data you expect is missing.
+The request is passed on unchanged when it already has a non-empty parsed body, or when its body is empty, larger than `maxBytes`, of another content type, or not valid (malformed JSON, JSON scalar, more than `max_input_vars` fields): check `getParsedBody()` in your handler and answer `400` if the data you expect is missing.
 
 `multipart/form-data` (file uploads) is not parsed: send uploads with `POST`, which PHP handles natively.
 
